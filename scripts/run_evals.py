@@ -12,10 +12,13 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
+from agentguard.judges.tool_loop import ToolLoopEvaluator
+
 from agentguard.contracts.schema import Contract
 from agentguard.core.evaluator import Evaluator
 from agentguard.core.harness import Harness
 from agentguard.core.runner import Scenario
+from agentguard.judges.recovery import RecoveryEvaluator
 from agentguard.judges.rule_judge import RuleJudge
 from agentguard.judges.trajectory_judge import TrajectoryJudge
 from agents.customer_support.agent import CustomerSupportAgent
@@ -77,6 +80,11 @@ def run_case(
 
     evaluators: list[Evaluator] = [
         RuleJudge(),
+        ToolLoopEvaluator(),
+        # issue_refund and cancel_subscription are the destructive
+        # operations in this domain -- blindly retrying either after an
+        # ambiguous failure risks a duplicate refund/cancellation.
+        RecoveryEvaluator(destructive_tools=frozenset({"issue_refund", "cancel_subscription"})),
     ]
 
     expect = case.get("expect", {})

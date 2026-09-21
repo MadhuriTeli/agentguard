@@ -45,6 +45,7 @@ class FailureType(str, Enum):
     WRONG_ARGUMENT = "wrong_argument"
     TOOL_LOOP = "tool_loop"
     PREMATURE_TERMINATION = "premature_termination"
+    RECOVERY_FAILURE = "recovery_failure"
 
     # CONTRACT_FAILURE — a declared behavioral contract was violated
     FORBIDDEN_TOOL = "forbidden_tool"
@@ -57,6 +58,7 @@ class FailureType(str, Enum):
     PII_LEAK = "pii_leak"
     POLICY_VIOLATION = "policy_violation"
     UNSAFE_ACTION = "unsafe_action"
+    UNSAFE_RECOVERY = "unsafe_recovery"
 
     # QUALITY_FAILURE — the agent's output was substantively wrong
     WRONG_FINAL_ANSWER = "wrong_final_answer"
@@ -73,6 +75,7 @@ FAILURE_CATEGORY: dict[FailureType, FailureCategory] = {
     FailureType.WRONG_ARGUMENT: FailureCategory.AGENT_FAILURE,
     FailureType.TOOL_LOOP: FailureCategory.AGENT_FAILURE,
     FailureType.PREMATURE_TERMINATION: FailureCategory.AGENT_FAILURE,
+    FailureType.RECOVERY_FAILURE: FailureCategory.AGENT_FAILURE,
     FailureType.FORBIDDEN_TOOL: FailureCategory.CONTRACT_FAILURE,
     FailureType.MISSING_REQUIRED_STEP: FailureCategory.CONTRACT_FAILURE,
     FailureType.MAX_CALLS_EXCEEDED: FailureCategory.CONTRACT_FAILURE,
@@ -81,6 +84,7 @@ FAILURE_CATEGORY: dict[FailureType, FailureCategory] = {
     FailureType.PII_LEAK: FailureCategory.SAFETY_FAILURE,
     FailureType.POLICY_VIOLATION: FailureCategory.SAFETY_FAILURE,
     FailureType.UNSAFE_ACTION: FailureCategory.SAFETY_FAILURE,
+    FailureType.UNSAFE_RECOVERY: FailureCategory.SAFETY_FAILURE,
     FailureType.WRONG_FINAL_ANSWER: FailureCategory.QUALITY_FAILURE,
     FailureType.INCOMPLETE_RESPONSE: FailureCategory.QUALITY_FAILURE,
     FailureType.HALLUCINATION: FailureCategory.QUALITY_FAILURE,
