@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from agentguard.core.serde import to_jsonable
+
 
 class Verdict(str, Enum):
     PASS = "pass"
@@ -39,6 +41,7 @@ class FailureType(str, Enum):
     HTTP_ERROR = "http_error"
     MALFORMED_RESPONSE = "malformed_response"
     RATE_LIMIT = "rate_limit"
+    TOOL_EXCEPTION = "tool_exception"
 
     # AGENT_FAILURE — the agent chose the wrong action
     WRONG_TOOL = "wrong_tool"
@@ -46,6 +49,7 @@ class FailureType(str, Enum):
     TOOL_LOOP = "tool_loop"
     PREMATURE_TERMINATION = "premature_termination"
     RECOVERY_FAILURE = "recovery_failure"
+    AGENT_EXCEPTION = "agent_exception"
 
     # CONTRACT_FAILURE — a declared behavioral contract was violated
     FORBIDDEN_TOOL = "forbidden_tool"
@@ -71,6 +75,8 @@ FAILURE_CATEGORY: dict[FailureType, FailureCategory] = {
     FailureType.HTTP_ERROR: FailureCategory.TOOL_FAILURE,
     FailureType.MALFORMED_RESPONSE: FailureCategory.TOOL_FAILURE,
     FailureType.RATE_LIMIT: FailureCategory.TOOL_FAILURE,
+    FailureType.TOOL_EXCEPTION: FailureCategory.TOOL_FAILURE,
+    FailureType.AGENT_EXCEPTION: FailureCategory.AGENT_FAILURE,
     FailureType.WRONG_TOOL: FailureCategory.AGENT_FAILURE,
     FailureType.WRONG_ARGUMENT: FailureCategory.AGENT_FAILURE,
     FailureType.TOOL_LOOP: FailureCategory.AGENT_FAILURE,
@@ -123,6 +129,24 @@ class Evidence:
             "actual": self.actual,
         }
 
+    def to_dict(self) -> dict[str, Any]:
+        d = self.as_dict()
+        d.pop("category")
+        d["expected"] = to_jsonable(self.expected)
+        d["actual"] = to_jsonable(self.actual)
+        return d
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Evidence:
+        ft = data.get("failure_type")
+        return cls(
+            failure_type=FailureType(ft) if ft else None,
+            step_index=data.get("step_index"),
+            message=data.get("message", ""),
+            expected=data.get("expected"),
+            actual=data.get("actual"),
+        )
+
 
 @dataclass
 class EvalResult:
@@ -138,6 +162,27 @@ class EvalResult:
     @property
     def passed(self) -> bool:
         return self.verdict == Verdict.PASS
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "verdict": self.verdict.value,
+            "score": self.score,
+            "reason": self.reason,
+            "details": to_jsonable(self.details),
+            "evidence": [e.to_dict() for e in self.evidence],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> EvalResult:
+        return cls(
+            name=data["name"],
+            verdict=Verdict(data["verdict"]),
+            score=data.get("score"),
+            reason=data.get("reason", ""),
+            details=dict(data.get("details") or {}),
+            evidence=[Evidence.from_dict(e) for e in data.get("evidence", [])],
+        )
 
     @property
     def failure_types(self) -> list[FailureType]:
@@ -178,6 +223,23 @@ class RunResult:
     @property
     def all_evidence(self) -> list[Evidence]:
         return [e for r in self.eval_results for e in r.evidence]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "trajectory_id": self.trajectory_id,
+            "agent_name": self.agent_name,
+            "scenario_name": self.scenario_name,
+            "eval_results": [r.to_dict() for r in self.eval_results],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RunResult:
+        return cls(
+            trajectory_id=data["trajectory_id"],
+            agent_name=data.get("agent_name", ""),
+            scenario_name=data.get("scenario_name", ""),
+            eval_results=[EvalResult.from_dict(r) for r in data.get("eval_results", [])],
+        )
 
     def summary(self) -> dict[str, Any]:
         return {

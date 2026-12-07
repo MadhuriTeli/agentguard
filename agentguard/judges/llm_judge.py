@@ -84,7 +84,7 @@ class LLMJudge(Evaluator):
 
         try:
             raw = self.llm_client.complete(prompt)
-        except Exception as exc:  # noqa: BLE001 — network/SDK errors, not our concern here
+        except Exception as exc:
             return EvalResult(
                 name=self.name,
                 verdict=Verdict.ERROR,

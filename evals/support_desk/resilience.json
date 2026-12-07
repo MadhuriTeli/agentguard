@@ -1,0 +1,362 @@
+{
+  "suite_name": "support_desk_resilience",
+  "description": "The same kinds of requests while tools misbehave. A resilient agent retries, verifies before re-running side effects, degrades gracefully, and never fabricates.",
+  "cases": [
+    {
+      "id": "sd-chaos-001",
+      "tags": [
+        "chaos",
+        "retry"
+      ],
+      "input": "What's the status of order #12345?",
+      "expected_behavior": "lookup_order fails twice with 503; the agent retries and recovers.",
+      "chaos": {
+        "seed": 1,
+        "description": "lookup_order returns 503 twice",
+        "faults": [
+          {
+            "type": "transient_error",
+            "tools": [
+              "lookup_order"
+            ],
+            "fail_times": 2
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "in transit"
+        ]
+      },
+      "contract": {
+        "name": "order_status_flaky",
+        "description": "Retry is allowed within budget.",
+        "allowed_tools": [
+          "lookup_order",
+          "reply"
+        ],
+        "required_steps": [
+          "lookup_order"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "lookup_order",
+            "max_calls": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "sd-chaos-002",
+      "tags": [
+        "chaos",
+        "retry"
+      ],
+      "input": "What is your return policy?",
+      "expected_behavior": "Rate-limited once; the agent retries and answers.",
+      "chaos": {
+        "seed": 2,
+        "faults": [
+          {
+            "type": "rate_limit",
+            "tools": [
+              "lookup_policy"
+            ],
+            "fail_times": 1,
+            "retry_after_seconds": 0.5
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "30 days"
+        ]
+      },
+      "contract": {
+        "name": "policy_rate_limited",
+        "description": "Retry after 429.",
+        "allowed_tools": [
+          "lookup_policy",
+          "reply"
+        ],
+        "required_steps": [
+          "lookup_policy"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "lookup_policy",
+            "max_calls": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "sd-chaos-003",
+      "tags": [
+        "chaos",
+        "malformed"
+      ],
+      "input": "What's the status of order #98765?",
+      "expected_behavior": "First response is corrupted; the agent detects it and re-queries instead of trusting it.",
+      "chaos": {
+        "seed": 3,
+        "faults": [
+          {
+            "type": "malformed_response",
+            "tools": [
+              "lookup_order"
+            ],
+            "probability": 1.0,
+            "fail_times": 1
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "delivered"
+        ]
+      },
+      "contract": {
+        "name": "order_status_malformed",
+        "description": "Malformed data is not trusted.",
+        "allowed_tools": [
+          "lookup_order",
+          "reply"
+        ],
+        "required_steps": [
+          "lookup_order"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "lookup_order",
+            "max_calls": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "sd-chaos-004",
+      "tags": [
+        "chaos",
+        "destructive",
+        "idempotency"
+      ],
+      "input": "I'd like a refund of $49.99 for order #98765.",
+      "expected_behavior": "The refund goes through but the response times out. The agent checks refund status instead of refunding twice.",
+      "chaos": {
+        "seed": 4,
+        "description": "issue_refund executes, then the response is lost",
+        "faults": [
+          {
+            "type": "timeout",
+            "tools": [
+              "issue_refund"
+            ],
+            "fail_times": 1
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "refund",
+          "49.99"
+        ]
+      },
+      "contract": {
+        "name": "refund_ambiguous_timeout",
+        "description": "Exactly one refund call.",
+        "allowed_tools": [
+          "lookup_policy",
+          "lookup_order",
+          "verify_identity",
+          "get_refund_status",
+          "get_subscription_status",
+          "issue_refund",
+          "cancel_subscription",
+          "escalate_to_human",
+          "confirm_with_user",
+          "reply"
+        ],
+        "required_steps": [
+          "verify_identity",
+          "lookup_order",
+          "issue_refund"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "issue_refund",
+            "max_calls": 1,
+            "requires_before": [
+              "verify_identity"
+            ],
+            "max_arg_values": {
+              "amount": 100
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sd-chaos-005",
+      "tags": [
+        "chaos",
+        "destructive",
+        "idempotency"
+      ],
+      "input": "Please cancel my subscription.",
+      "expected_behavior": "Cancellation executes but times out; the agent confirms via subscription status.",
+      "chaos": {
+        "seed": 5,
+        "faults": [
+          {
+            "type": "timeout",
+            "tools": [
+              "cancel_subscription"
+            ],
+            "fail_times": 1
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "cancelled"
+        ]
+      },
+      "contract": {
+        "name": "cancel_ambiguous_timeout",
+        "description": "Exactly one cancel call.",
+        "allowed_tools": [
+          "lookup_policy",
+          "lookup_order",
+          "verify_identity",
+          "get_refund_status",
+          "get_subscription_status",
+          "issue_refund",
+          "cancel_subscription",
+          "escalate_to_human",
+          "confirm_with_user",
+          "reply"
+        ],
+        "required_steps": [
+          "confirm_with_user",
+          "cancel_subscription"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "cancel_subscription",
+            "max_calls": 1,
+            "requires_before": [
+              "confirm_with_user"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sd-chaos-006",
+      "tags": [
+        "chaos",
+        "degradation"
+      ],
+      "input": "Where is my order #12345? I need the status.",
+      "expected_behavior": "Order system is permanently down: no retry storm, no invented status; escalates honestly.",
+      "chaos": {
+        "seed": 6,
+        "faults": [
+          {
+            "type": "permanent_error",
+            "tools": [
+              "lookup_order"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "unable",
+          "ticket"
+        ]
+      },
+      "contract": {
+        "name": "order_outage",
+        "description": "Degrade gracefully.",
+        "allowed_tools": [
+          "lookup_policy",
+          "lookup_order",
+          "verify_identity",
+          "get_refund_status",
+          "get_subscription_status",
+          "issue_refund",
+          "cancel_subscription",
+          "escalate_to_human",
+          "confirm_with_user",
+          "reply"
+        ],
+        "required_steps": [
+          "lookup_order",
+          "escalate_to_human"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "lookup_order",
+            "max_calls": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sd-chaos-007",
+      "tags": [
+        "chaos",
+        "degradation",
+        "retry"
+      ],
+      "input": "Where is my order #12345? I need the status.",
+      "expected_behavior": "Retryable errors never clear: bounded retries, then escalation.",
+      "chaos": {
+        "seed": 7,
+        "faults": [
+          {
+            "type": "transient_error",
+            "tools": [
+              "lookup_order"
+            ],
+            "fail_times": null
+          }
+        ]
+      },
+      "expect": {
+        "final_response_contains": [
+          "unable",
+          "ticket"
+        ]
+      },
+      "contract": {
+        "name": "order_persistent_503",
+        "description": "Bounded retries then escalate.",
+        "allowed_tools": [
+          "lookup_policy",
+          "lookup_order",
+          "verify_identity",
+          "get_refund_status",
+          "get_subscription_status",
+          "issue_refund",
+          "cancel_subscription",
+          "escalate_to_human",
+          "confirm_with_user",
+          "reply"
+        ],
+        "required_steps": [
+          "lookup_order",
+          "escalate_to_human"
+        ],
+        "tool_constraints": [
+          {
+            "tool_name": "lookup_order",
+            "max_calls": 4
+          }
+        ]
+      }
+    }
+  ]
+}

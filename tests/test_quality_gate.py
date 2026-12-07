@@ -1,9 +1,8 @@
-from agentguard.regression.gate import QualityGate, QualityGateConfig
-
 from agentguard.contracts.schema import Contract
 from agentguard.core.harness import Harness
 from agentguard.core.runner import Scenario
 from agentguard.judges.trajectory_judge import TrajectoryJudge
+from agentguard.regression.gate import QualityGate, QualityGateConfig
 
 
 class _ScriptedAgent:

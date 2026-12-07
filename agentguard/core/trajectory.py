@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from agentguard.core.serde import to_jsonable
+
 
 class StepType(str, Enum):
     MESSAGE = "message"
@@ -31,6 +33,23 @@ class Step:
     timestamp: float = field(default_factory=time.time)
     metadata: dict[str, Any] = field(default_factory=dict)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "type": self.type.value,
+            "content": to_jsonable(self.content),
+            "timestamp": self.timestamp,
+            "metadata": to_jsonable(self.metadata),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Step:
+        return cls(
+            type=StepType(data["type"]),
+            content=data.get("content"),
+            timestamp=float(data.get("timestamp", 0.0)),
+            metadata=dict(data.get("metadata") or {}),
+        )
+
 
 @dataclass
 class Trajectory:
@@ -44,15 +63,19 @@ class Trajectory:
     started_at: float = field(default_factory=time.time)
     ended_at: float | None = None
     success: bool | None = None
+    # Why the run stopped: done | max_steps | contract_violation | unknown_tool |
+    # agent_exception | tool_exception. ``None`` while the run is in flight.
+    end_reason: str | None = None
 
     def add_step(self, step_type: StepType, content: Any, **metadata: Any) -> Step:
         step = Step(type=step_type, content=content, metadata=metadata)
         self.steps.append(step)
         return step
 
-    def finish(self, success: bool) -> None:
+    def finish(self, success: bool, end_reason: str | None = None) -> None:
         self.ended_at = time.time()
         self.success = success
+        self.end_reason = end_reason
 
     @property
     def duration_seconds(self) -> float | None:
@@ -62,3 +85,30 @@ class Trajectory:
 
     def tool_calls(self) -> list[Step]:
         return [s for s in self.steps if s.type == StepType.TOOL_CALL]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "agent_name": self.agent_name,
+            "scenario_name": self.scenario_name,
+            "initial_input": to_jsonable(self.initial_input),
+            "steps": [s.to_dict() for s in self.steps],
+            "started_at": self.started_at,
+            "ended_at": self.ended_at,
+            "success": self.success,
+            "end_reason": self.end_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Trajectory:
+        return cls(
+            id=data["id"],
+            agent_name=data.get("agent_name", ""),
+            scenario_name=data.get("scenario_name", ""),
+            initial_input=data.get("initial_input"),
+            steps=[Step.from_dict(s) for s in data.get("steps", [])],
+            started_at=float(data.get("started_at", 0.0)),
+            ended_at=data.get("ended_at"),
+            success=data.get("success"),
+            end_reason=data.get("end_reason"),
+        )

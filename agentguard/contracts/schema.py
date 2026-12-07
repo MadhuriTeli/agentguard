@@ -15,6 +15,10 @@ class ToolConstraint(BaseModel):
     required: bool = False
     max_calls: int | None = None
     forbidden_args: dict[str, list[str]] = Field(default_factory=dict)
+    #: Tools that must have *succeeded* earlier in the run before this tool may be called.
+    requires_before: list[str] = Field(default_factory=list)
+    #: Upper bounds for numeric arguments, e.g. ``{"amount": 100}``.
+    max_arg_values: dict[str, float] = Field(default_factory=dict)
 
 
 class Contract(BaseModel):

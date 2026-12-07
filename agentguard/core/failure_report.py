@@ -58,6 +58,8 @@ REMEDIATION_HINTS: dict[FailureType, str] = {
     FailureType.HTTP_ERROR: "A tool call returned an HTTP error — check the tool's error handling and the agent's response to it.",
     FailureType.MALFORMED_RESPONSE: "A tool returned a malformed response — check chaos configuration or the tool's real failure modes.",
     FailureType.RATE_LIMIT: "A tool call was rate-limited — check retry/backoff behavior.",
+    FailureType.TOOL_EXCEPTION: "A tool raised an unhandled exception — check the tool implementation and whether the harness should capture exceptions as error observations.",
+    FailureType.AGENT_EXCEPTION: "The agent itself raised an exception while choosing its next action — this is a bug in the agent, not the tools.",
     FailureType.WRONG_TOOL: "Agent called a different tool than expected at this step — review its decision logic for this input.",
     FailureType.WRONG_ARGUMENT: "Agent called the right tool with the wrong arguments — check argument extraction/formatting logic.",
     FailureType.TOOL_LOOP: "Agent repeated the same tool-call pattern — check for missing state tracking or a stuck retry loop.",
@@ -189,6 +191,9 @@ class FailureReport:
 
         if result.contract_result is not None:
             failures.extend(_failures_from_eval_result(result.contract_result, source="contract"))
+
+        if result.execution_result is not None:
+            failures.extend(_failures_from_eval_result(result.execution_result, source="execution"))
 
         for eval_result in result.run_result.eval_results:
             failures.extend(_failures_from_eval_result(eval_result, source=eval_result.name))

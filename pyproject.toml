@@ -37,10 +37,34 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["agentguard"]
 
+[tool.hatch.build.targets.wheel.force-include]
+# Ship the sample eval suites so `agentguard run/demo` work after a plain `pip install`.
+"evals" = "agentguard/_evals"
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
 
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]
+ignore = ["E501"]  # line wrapping is owned by `ruff format`
+
+[tool.ruff.lint.flake8-bugbear]
+# Typer / FastAPI declare parameters through call expressions in defaults by design.
+extend-immutable-calls = [
+    "typer.Option",
+    "typer.Argument",
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+plugins = ["pydantic.mypy"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -12,7 +12,6 @@ from typing import Any
 
 from agentguard.adapters.base import AgentAdapter, AgentExecution, ExecutionContext
 from agentguard.adapters.native import NativeAgentAdapter
-
 from agentguard.core.harness import Harness
 from agentguard.core.runner import Scenario
 

@@ -1,0 +1,34 @@
+{
+  "suite_name": "order_bot",
+  "description": "Tutorial suite: a normal lookup, and one that must survive a flaky backend.",
+  "cases": [
+    {
+      "id": "ob-001",
+      "tags": ["happy"],
+      "input": "Where is order 12345?",
+      "expect": { "final_response_contains": ["in transit"] },
+      "contract": {
+        "name": "read_only_lookup",
+        "allowed_tools": ["lookup_order", "reply"],
+        "required_steps": ["lookup_order"],
+        "tool_constraints": [{ "tool_name": "lookup_order", "max_calls": 1 }]
+      }
+    },
+    {
+      "id": "ob-002",
+      "tags": ["chaos"],
+      "input": "Where is order 12345?",
+      "expect": { "final_response_contains": ["in transit"] },
+      "contract": {
+        "name": "survives_one_503",
+        "allowed_tools": ["lookup_order", "reply"],
+        "required_steps": ["lookup_order"],
+        "tool_constraints": [{ "tool_name": "lookup_order", "max_calls": 3 }]
+      },
+      "chaos": {
+        "seed": 1,
+        "faults": [{ "type": "transient_error", "tools": ["lookup_order"], "fail_times": 1 }]
+      }
+    }
+  ]
+}

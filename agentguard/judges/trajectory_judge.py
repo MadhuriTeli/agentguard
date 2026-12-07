@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from agentguard.contracts.schema import Contract
 from agentguard.core.evaluator import Evaluator
 from agentguard.core.result import EvalResult, Evidence, FailureType, Verdict
 from agentguard.core.trajectory import StepType, Trajectory
@@ -25,7 +26,7 @@ class TrajectoryJudge(Evaluator):
     def evaluate(
         self,
         trajectory: Trajectory,
-        contract=None,
+        contract: Contract | None = None,
     ) -> EvalResult:
         evidence: list[Evidence] = []
 

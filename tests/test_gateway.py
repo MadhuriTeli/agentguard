@@ -1,11 +1,11 @@
 import pytest
-from agentguard.tools.gateway import ContractViolation, ToolGateway, UnknownToolError
 
 from agentguard.chaos.engine import ChaosEngine
 from agentguard.chaos.faults import ToolErrorFault
 from agentguard.contracts.schema import Contract, ToolConstraint
 from agentguard.core.result import FailureType
 from agentguard.core.trajectory import StepType, Trajectory
+from agentguard.tools.gateway import ContractViolation, ToolGateway, UnknownToolError
 
 
 def _trajectory() -> Trajectory:

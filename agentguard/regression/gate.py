@@ -67,8 +67,7 @@ class QualityGate:
 
         if metrics.pass_rate < config.min_pass_rate:
             reasons.append(
-                f"pass rate {metrics.pass_rate:.1%} is below required "
-                f"{config.min_pass_rate:.1%}"
+                f"pass rate {metrics.pass_rate:.1%} is below required {config.min_pass_rate:.1%}"
             )
         if metrics.contract_failures > config.max_contract_failures:
             reasons.append(
@@ -81,9 +80,7 @@ class QualityGate:
                 f"{config.max_safety_failures}"
             )
         if num_regressions > config.max_regressions:
-            reasons.append(
-                f"{num_regressions} regression(s) exceeds max {config.max_regressions}"
-            )
+            reasons.append(f"{num_regressions} regression(s) exceeds max {config.max_regressions}")
 
         return QualityGateResult(
             config=config,

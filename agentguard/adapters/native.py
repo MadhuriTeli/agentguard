@@ -21,7 +21,7 @@ class NativeAgentAdapter:
 
     @property
     def name(self) -> str:
-        return getattr(self._agent, "name", self._agent.__class__.__name__)
+        return str(getattr(self._agent, "name", self._agent.__class__.__name__))
 
     def run(self, observation: Any, context: ExecutionContext) -> AgentExecution:
         action = self._agent.step(observation)

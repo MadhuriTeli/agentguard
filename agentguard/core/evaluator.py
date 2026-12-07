@@ -20,9 +20,7 @@ class Evaluator(ABC):
     name: str = "unnamed_evaluator"
 
     @abstractmethod
-    def evaluate(
-        self, trajectory: Trajectory, contract: Contract | None = None
-    ) -> EvalResult:
+    def evaluate(self, trajectory: Trajectory, contract: Contract | None = None) -> EvalResult:
         """Score a single trajectory, optionally against a contract."""
         raise NotImplementedError
 
@@ -33,9 +31,7 @@ class EvaluationPipeline:
     def __init__(self, evaluators: list[Evaluator]):
         self.evaluators = evaluators
 
-    def run(
-        self, trajectory: Trajectory, contract: Contract | None = None
-    ) -> RunResult:
+    def run(self, trajectory: Trajectory, contract: Contract | None = None) -> RunResult:
         results = [ev.evaluate(trajectory, contract) for ev in self.evaluators]
         return RunResult(
             trajectory_id=trajectory.id,

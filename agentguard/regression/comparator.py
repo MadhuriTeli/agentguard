@@ -5,6 +5,7 @@ to detect behavioral regressions.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from agentguard.core.result import RunResult
 
@@ -15,6 +16,23 @@ class RegressionEntry:
     eval_name: str
     baseline_verdict: str
     candidate_verdict: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "scenario_name": self.scenario_name,
+            "eval_name": self.eval_name,
+            "baseline_verdict": self.baseline_verdict,
+            "candidate_verdict": self.candidate_verdict,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RegressionEntry:
+        return cls(
+            scenario_name=data["scenario_name"],
+            eval_name=data["eval_name"],
+            baseline_verdict=data["baseline_verdict"],
+            candidate_verdict=data["candidate_verdict"],
+        )
 
     @property
     def is_regression(self) -> bool:
@@ -45,9 +63,7 @@ class RegressionReport:
 class RegressionComparator:
     """Diffs two sets of RunResults (baseline vs candidate) by scenario."""
 
-    def compare(
-        self, baseline: list[RunResult], candidate: list[RunResult]
-    ) -> RegressionReport:
+    def compare(self, baseline: list[RunResult], candidate: list[RunResult]) -> RegressionReport:
         baseline_by_scenario = {r.scenario_name: r for r in baseline}
         candidate_by_scenario = {r.scenario_name: r for r in candidate}
 

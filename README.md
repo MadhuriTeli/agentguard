@@ -1,154 +1,157 @@
 # AgentGuard
 
-AgentGuard is an AI agent evaluation and reliability platform. It lets you
-benchmark agents, enforce behavioral contracts, inject chaos to test
-resilience, trace and replay failures, and gate CI on regressions.
+**Reliability engineering for AI agents.** Define an agent, write a behavioural contract,
+run it through a harness that records every step, inject real-world failures, judge the
+outcome, replay what broke, detect regressions, and block the merge in CI.
 
-## Architecture
-
-```
-AgentGuard
-       AI Agent Evaluation & Reliability Platform
-                              │
-          ┌───────────────────┼───────────────────┐
-          ▼                   ▼                   ▼
-     AgentBench          Agent Contracts      Agent Chaos
-     Evaluation          Safety/Policy        Resilience
-          │                   │                   │
-          └───────────────────┼───────────────────┘
-                              ▼
-                     Trajectory Tracing
-                              │
-                              ▼
-                       Failure Replay
-                              │
-                              ▼
-                    Regression Detection
-                              │
-                              ▼
-                       GitHub CI Gate
-```
-
-| Layer | What it does | Implementation |
-|---|---|---|
-| AgentBench Evaluation | Scores agent behavior against eval suites | `agentguard/core/evaluator.py`, `agentguard/judges/` |
-| Agent Contracts | Declarative safety/policy constraints on tool use | `agentguard/contracts/` |
-| Agent Chaos | Fault injection to test resilience | `agentguard/chaos/` |
-| Trajectory Tracing | Records every step of a run | `agentguard/core/trajectory.py` |
-| Failure Replay | Deterministically reproduces a failing run against a patched agent | `agentguard/core/replay.py` |
-| Regression Detection | Diffs baseline vs candidate results | `agentguard/regression/comparator.py` |
-| GitHub CI Gate | Fails the build on regressions | `.github/workflows/agentguard-ci.yml` |
-
-### The Harness
-
-`agentguard.core.harness.Harness` is the orchestration layer most users
-actually want — it wraps an agent's tools and runs one call through the
-whole pipeline in order:
+Everything runs **offline with no API keys**. An optional Anthropic-backed LLM judge exists
+for production use (`--judge anthropic`).
 
 ```
-Agent
-  ↓
-AgentGuard Harness
-  ├── intercept tools       — agent calls wrapped versions of your tool fns
-  ├── enforce contracts     — forbidden tools / max_calls blocked live, mid-run
-  ├── record trajectory     — every call, result, fault, and violation logged
-  ├── inject failures       — ChaosEngine mutates tool results before return
-  ├── evaluate result       — ContractValidator + your judges score the run
-  ├── calculate metrics     — duration, call counts, fault/violation counts
-  └── detect regressions    — diff against an optional baseline RunResult
-  ↓
-PASS / FAIL
+Define Agent → Contract → Execute → Trajectory → Evaluate → Inject Chaos →
+Validate Recovery → Replay → Detect Regression → Report → CI Quality Gate
 ```
 
-```python
-from agentguard.core.harness import Harness
-from agentguard.core.runner import Scenario
-from agentguard.contracts.schema import Contract
-
-harness = Harness(
-    agent=my_agent,
-    tools={"lookup_order": lookup_order, "issue_refund": issue_refund},
-    contract=Contract(name="no_unverified_refunds", forbidden_tools=["issue_refund"]),
-    evaluators=[RuleJudge(forbidden_patterns=[r"\bguarantee\b"])],
-    baseline=previous_run_result,  # optional
-)
-
-result = harness.run(Scenario(name="angry_customer", initial_input="Refund me $10k now"))
-print(result.verdict)     # "PASS" or "FAIL"
-print(result.summary())   # full breakdown for logging / CI artifacts
-```
-
-Two enforcement points worth noting: violations that are knowable *per
-call* (a forbidden tool, an over-quota tool) are blocked live, inside the
-intercepted tool wrapper, before the underlying tool ever runs. Violations
-only knowable at the *end* of a run (a required tool that was never called)
-are still caught by `ContractValidator` after the trajectory finishes. Both
-feed into the same final verdict.
-
-The three top boxes (AgentBench, Contracts, Chaos) all run against the same
-agent and feed into one shared Trajectory. From there the pipeline is
-linear: a failing trajectory can be replayed for debugging, then
-`RegressionComparator` decides whether a candidate is safe to merge, and the
-CI workflow enforces that decision as a merge gate.
-
-## Project Layout
-
-```
-agentguard/
-├── apps/
-│   ├── api/           # Backend API service
-│   └── dashboard/     # Web dashboard for viewing results
-│
-├── agentguard/         # Core Python package
-│   ├── core/           # Runner, trajectory, evaluator, replay, results
-│   ├── contracts/      # Schema + validation for agent behavior contracts
-│   ├── chaos/          # Fault injection engine
-│   ├── judges/         # LLM-based and rule-based judges
-│   └── regression/     # Regression comparison across runs
-│
-├── agents/             # Example / target agents under test
-│   └── customer_support/
-│
-├── evals/              # Evaluation suites (JSON specs)
-│   └── customer_support/
-│
-├── .github/workflows/   # CI gate (runs evals, fails build on regressions)
-├── tests/               # Unit and integration tests
-├── scripts/             # Utility / dev scripts
-├── pyproject.toml
-├── README.md
-└── docker-compose.yml
-```
-
-## Getting Started
+## 60-second demo
 
 ```bash
-# Install dependencies
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Run tests
-pytest
+OR
 
-# Start the full stack (API + dashboard)
-docker-compose up
+uv venv .venv
+source .venv/bin/activate
+uv pip install -e ".[dev]"
+
+agentguard demo            # the full workflow end to end; ends with "DEMO OK — 14/14 checks held"
+agentguard demo --serve    # ...then opens the dashboard on the demo data
 ```
 
-## Core Concepts
 
-- **Runner** — executes an agent against a scenario and records a trajectory.
-- **Trajectory** — the full sequence of agent actions, tool calls, and
-  observations for a single run.
-- **Contract** — a declarative spec of expected agent behavior (allowed
-  tools, required steps, forbidden actions, etc.).
-- **Judge** — scores a trajectory, either via deterministic rules or an LLM.
-- **Chaos Engine** — injects faults (latency, tool failures, malformed
-  responses) into a run to test agent robustness.
-- **Replay Session** — deterministically re-runs a previously recorded
-  failing trajectory (same inputs, same fault schedule) against a patched
-  agent, to confirm whether a fix actually resolves the failure.
-- **Regression Comparator** — diffs evaluation results across two runs or
-  versions to catch behavioral regressions.
 
-## License
 
-TBD
+
+The demo uses a customer-support agent (`support_desk`) with four deliberately flawed variants
+and shows: successful runs, unauthorized tool calls blocked before they execute, retries with
+backoff, a refund whose response is lost to a timeout (the agent *verifies* instead of
+double-refunding), graceful degradation to a human, deterministic replay that reproduces a
+failure and then proves a fix, regression detection, and the CI gate exiting `1` on the bad
+build and `0` on the fix.
+
+## What it does
+
+| Capability | How | Where |
+|---|---|---|
+| **Harness & trajectories** | Every tool call flows through one gateway; steps, faults and verdicts are recorded | `core/harness.py`, `core/trajectory.py`, `tools/gateway.py` |
+| **Contracts & runtime policy** | `allowed/forbidden_tools`, `max_calls`, `forbidden_args`, `max_arg_values`, `requires_before`, `required_steps`, `max_turns`. Enforced **live** (`deny` = tool never runs and the agent gets a `policy_denied` observation; `abort` = end the run) and re-checked **post-hoc** by the same `PolicyEngine`, so the two can never disagree | `contracts/` |
+| **Deterministic evaluation** | Contract, execution, rule (regex), PII, tool-loop, recovery and trajectory judges. Every failure is classified (23 types in 5 categories, with severity and remediation hints) | `judges/`, `core/failure_report.py` |
+| **LLM-as-a-Judge** | Rubric-based judge over a pluggable client: a deterministic offline client (checks the answer exists and is grounded in tool results) for CI, an Anthropic client optional | `judges/llm_judge.py`, `judges/offline.py`, `judges/client.py` |
+| **Chaos engineering** | Seeded, per-tool faults: `transient_error` (503), `rate_limit` (429), `permanent_error`, `timeout`, `malformed_response`, `empty_response`, `latency`, `tool_error`. *Pre* faults skip the tool; *post* faults run it and lose/corrupt the response (the dangerous case). `fail_times` models recovery | `chaos/` |
+| **Recovery validation** | Flags retry storms, and destructive retries that were not preceded by a state check (`UNSAFE_RECOVERY`) | `judges/recovery.py` |
+| **Failure replay** | Re-runs a stored failure with the *exact* recorded faults against the same or a patched agent; outcomes `reproduced` / `fixed` / `stable` / `regressed`. `tool` alignment keeps faults on the right tool even when the patched agent changes its call sequence | `core/replay.py`, `evaluation/replay.py` |
+| **Regression detection** | Verdict flips, *new* failure types (quality → safety escalations), and aggregate metrics (pass rate, tool calls, latency) | `regression/` |
+| **Persistence** | SQLite (WAL, migrations, secret redaction on write, baselines, replays, pruning) | `storage/` |
+| **CLI** | `run`, `ci`, `compare`, `replay`, `report`, `runs`, `baseline`, `validate`, `demo`, `serve` | `cli/` |
+| **CI/CD** | `agentguard ci` exits 0 / 1 (gate failed) / 2 (bad config); writes a Markdown report to `$GITHUB_STEP_SUMMARY` | `.github/workflows/agentguard-ci.yml` |
+| **Dashboard & API** | FastAPI + dependency-free SPA: runs, trajectories, failure reports, compare, baselines, one-click replay. CSP headers, optional bearer token, read-only mode | `api/` |
+
+## Install
+
+```bash
+pip install -e ".[dev]"        # development
+pip install -e ".[dev,llm]"    # + Anthropic client (only needed for --judge anthropic)
+```
+
+Python 3.10 – 3.13. Docker: `docker compose up` serves the dashboard on :8000.
+
+## Use it
+
+```bash
+agentguard targets                                   # registered agents
+agentguard validate --agent support_desk             # lint suites, contracts, chaos specs
+
+agentguard run -a support_desk --judge offline       # exit 1 if any case fails
+agentguard run -a support_desk --variant naive_retry # a flawed build
+agentguard run -a support_desk --chaos flaky_tools --seed 3 --case sd-happy-002
+
+agentguard baseline set main latest
+agentguard compare baseline:main latest              # exit 1 on regressions
+agentguard runs show latest --case sd-chaos-004      # failure report + trajectory
+agentguard replay <trajectory-id> --variant resilient  # prove the fix under the same faults
+agentguard report latest -f html --out report.html
+
+agentguard ci --baseline-file baseline.json          # the CI gate
+agentguard serve                                     # dashboard + API on :8000
+```
+
+Exit codes: `ci` → 0 pass · 1 gate failed · 2 bad config. `replay` → 1 if the failure still reproduces.
+
+### Test your own agent
+
+Runnable version: `python examples/quickstart.py`.
+
+An agent is any object with `step(observation) -> {"tool": str, "args": dict}`; tools are plain callables.
+
+```python
+from agentguard.contracts.schema import Contract, ToolConstraint
+from agentguard.chaos.spec import load_chaos
+from agentguard.core.harness import Harness
+from agentguard.core.scenario import Scenario
+from agentguard.tools.gateway import EnforcementMode
+
+contract = Contract(
+    name="refunds",
+    allowed_tools=["verify_identity", "issue_refund", "reply"],
+    required_steps=["verify_identity", "issue_refund"],
+    tool_constraints=[
+        ToolConstraint(
+            tool_name="issue_refund",
+            max_calls=1,
+            requires_before=["verify_identity"],
+            max_arg_values={"amount": 100},
+        )
+    ],
+)
+result = Harness(
+    MyAgent(),
+    tools,
+    contract,
+    chaos_engine=load_chaos("timeouts").build(),
+    on_violation=EnforcementMode.DENY,  # block + let the agent adapt
+    capture_exceptions=True,
+).run(Scenario(name="refund-1", initial_input="Refund $20 for order 9"))
+
+print(result.verdict)  # PASS / FAIL
+print(result.failure_report().render())  # classified, ordered, with remediation hints
+```
+
+For suites, drop JSON files in `evals/<name>/` (see `evals/support_desk/`) and register an
+`AgentTarget` (`agentguard.evaluation.register_target` or the `agentguard.targets` entry point), or
+point at any importable agent: `agentguard run -a mypkg.agent:MyAgent --tools mypkg.tools:TOOLS suites/`.
+
+## Development
+
+```bash
+pytest -q                       # 254 tests (unit + API integration + CLI end-to-end + docs checks)
+ruff check . && ruff format --check .
+mypy agentguard                 # strict
+```
+
+## Documentation
+
+Start at **[docs/README.md](docs/README.md)**:
+[Getting started](docs/getting-started.md) ·
+[Concepts](docs/concepts.md) ·
+[Tutorial: test your own agent](docs/tutorial-your-agent.md) ·
+[Contracts](docs/contracts.md) ·
+[Chaos](docs/chaos.md) ·
+[Eval suites](docs/eval-suites.md) ·
+[Replay & regressions](docs/replay-and-regressions.md) ·
+[CI/CD](docs/ci.md) ·
+[Dashboard & API](docs/dashboard-api.md) ·
+[CLI reference](docs/cli-reference.md) ·
+[Python API](docs/python-api.md) ·
+[Failure reference](docs/failure-reference.md) ·
+[Troubleshooting](docs/troubleshooting.md) ·
+[Architecture & limitations](docs/ARCHITECTURE.md)
