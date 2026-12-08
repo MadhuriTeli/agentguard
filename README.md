@@ -24,6 +24,8 @@ uv venv .venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 
+uv run agentguard demo --serve
+
 agentguard demo            # the full workflow end to end; ends with "DEMO OK — 14/14 checks held"
 agentguard demo --serve    # ...then opens the dashboard on the demo data
 ```
