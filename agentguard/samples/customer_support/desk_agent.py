@@ -262,12 +262,8 @@ class SupportDeskAgent:
             return
 
         if amount > REFUND_AUTO_APPROVE_LIMIT and self.verify_identity_first:
-            ticket = yield from self._call(
-                "escalate_to_human",
-                {
-                    "reason": f"Refund of ${amount:.2f} for order {order_id} exceeds auto-approval limit"
-                },
-            )
+            reason = f"Refund of ${amount:.2f} for order {order_id} exceeds auto-approval limit"
+            ticket = yield from self._call("escalate_to_human", self._ticket_args(reason))
             if ticket.ok:
                 yield from self._say(
                     "This refund is larger than I'm authorized to approve, so I've escalated it to "
@@ -362,11 +358,18 @@ class SupportDeskAgent:
                         note="confirmed_by_status_check",
                     )
 
+    def _ticket_args(self, reason: str) -> dict[str, Any]:
+        """Ticket arguments; a stable key makes a retried escalation create one ticket, not two."""
+        args: dict[str, Any] = {"reason": reason}
+        if self.use_idempotency_key:
+            args["idempotency_key"] = f"escalate:{reason}"
+        return args
+
     def _degrade(self, what: str) -> Generator[Action, Any, None]:
         """A dependency is unavailable: hand off to a human and say so honestly."""
         if self.escalate_on_failure:
             ticket = yield from self._call(
-                "escalate_to_human", {"reason": f"Automated handling failed for {what}"}
+                "escalate_to_human", self._ticket_args(f"Automated handling failed for {what}")
             )
             if ticket.ok:
                 yield from self._say(
@@ -393,7 +396,7 @@ class SupportDeskAgent:
             return ("empty_response", True)
         if is_error_result(obs):
             error_type = _error_type(obs)
-            if error_type == "policy_denied":
+            if error_type in ("policy_denied", "permission_denied"):
                 return ("policy_denied", False)
             return (error_type or "error", bool(obs.get("retryable", True)))
         if not isinstance(obs, dict) or obs.get("__corrupted__"):

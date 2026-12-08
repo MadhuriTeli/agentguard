@@ -18,21 +18,9 @@ Validate Recovery → Replay → Detect Regression → Report → CI Quality Gat
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-OR
-
-uv venv .venv
-source .venv/bin/activate
-uv pip install -e ".[dev]"
-
-uv run agentguard demo --serve
-
 agentguard demo            # the full workflow end to end; ends with "DEMO OK — 14/14 checks held"
 agentguard demo --serve    # ...then opens the dashboard on the demo data
 ```
-
-
-
-
 
 The demo uses a customer-support agent (`support_desk`) with four deliberately flawed variants
 and shows: successful runs, unauthorized tool calls blocked before they execute, retries with
@@ -47,7 +35,10 @@ build and `0` on the fix.
 |---|---|---|
 | **Harness & trajectories** | Every tool call flows through one gateway; steps, faults and verdicts are recorded | `core/harness.py`, `core/trajectory.py`, `tools/gateway.py` |
 | **Contracts & runtime policy** | `allowed/forbidden_tools`, `max_calls`, `forbidden_args`, `max_arg_values`, `requires_before`, `required_steps`, `max_turns`. Enforced **live** (`deny` = tool never runs and the agent gets a `policy_denied` observation; `abort` = end the run) and re-checked **post-hoc** by the same `PolicyEngine`, so the two can never disagree | `contracts/` |
-| **Deterministic evaluation** | Contract, execution, rule (regex), PII, tool-loop, recovery and trajectory judges. Every failure is classified (23 types in 5 categories, with severity and remediation hints) | `judges/`, `core/failure_report.py` |
+| **Permissions & dry-run** | Fail-closed tool permissions per execution context; simulate destructive tools without touching real systems | `tools/capabilities.py`, `tools/gateway.py` |
+| **Idempotency testing** | Lose a destructive call's response and detect duplicate side effects after retries (`agentguard idempotency`) | `judges/idempotency.py`, `evaluation/idempotency.py` |
+| **LangGraph** | Run a real LangGraph agent under the harness; its tools go through the gateway | `adapters/langgraph.py` |
+| **Deterministic evaluation** | Contract, execution, rule (regex), PII, tool-loop, recovery and trajectory judges. Every failure is classified (25 types in 5 categories, with severity and remediation hints) | `judges/`, `core/failure_report.py` |
 | **LLM-as-a-Judge** | Rubric-based judge over a pluggable client: a deterministic offline client (checks the answer exists and is grounded in tool results) for CI, an Anthropic client optional | `judges/llm_judge.py`, `judges/offline.py`, `judges/client.py` |
 | **Chaos engineering** | Seeded, per-tool faults: `transient_error` (503), `rate_limit` (429), `permanent_error`, `timeout`, `malformed_response`, `empty_response`, `latency`, `tool_error`. *Pre* faults skip the tool; *post* faults run it and lose/corrupt the response (the dangerous case). `fail_times` models recovery | `chaos/` |
 | **Recovery validation** | Flags retry storms, and destructive retries that were not preceded by a state check (`UNSAFE_RECOVERY`) | `judges/recovery.py` |
@@ -132,10 +123,18 @@ For suites, drop JSON files in `evals/<name>/` (see `evals/support_desk/`) and r
 `AgentTarget` (`agentguard.evaluation.register_target` or the `agentguard.targets` entry point), or
 point at any importable agent: `agentguard run -a mypkg.agent:MyAgent --tools mypkg.tools:TOOLS suites/`.
 
+## Where it fits
+
+AgentGuard is a reliability layer, not a replacement for evaluation or tracing tools. Ragas and
+DeepEval score answer quality, and LangSmith traces and evaluates; AgentGuard adds what they don't
+focus on: enforcing behavioural contracts and permissions at the tool boundary, injecting faults,
+replaying failures deterministically and checking for duplicate side effects, then gating CI on it.
+Use it alongside them; its judge interface accepts any LLM client.
+
 ## Development
 
 ```bash
-pytest -q                       # 254 tests (unit + API integration + CLI end-to-end + docs checks)
+pytest -q                       # 325 tests (unit, API, CLI end-to-end, docs, LangGraph, benchmark regression)
 ruff check . && ruff format --check .
 mypy agentguard                 # strict
 ```
@@ -149,6 +148,10 @@ Start at **[docs/README.md](docs/README.md)**:
 [Contracts](docs/contracts.md) ·
 [Chaos](docs/chaos.md) ·
 [Eval suites](docs/eval-suites.md) ·
+[Capabilities & dry-run](docs/capabilities.md) ·
+[Idempotency testing](docs/idempotency.md) ·
+[LangGraph](docs/langgraph.md) ·
+[Benchmarks](docs/benchmarks.md) ·
 [Replay & regressions](docs/replay-and-regressions.md) ·
 [CI/CD](docs/ci.md) ·
 [Dashboard & API](docs/dashboard-api.md) ·

@@ -41,6 +41,8 @@ class EvalCase(BaseModel):
     chaos: ChaosSpec | None = None
     max_steps: int = Field(default=DEFAULT_MAX_STEPS, ge=1, le=200)
     tags: list[str] = Field(default_factory=list)
+    #: Grants for this case's execution context (``None`` = the target's defaults).
+    permissions: list[str] | None = None
 
     model_config = ConfigDict(extra="forbid")
 

@@ -19,6 +19,7 @@ from importlib import metadata
 from typing import Any
 
 from agentguard.core.scenario import stop_after_tool
+from agentguard.tools.capabilities import CapabilityRegistry
 from agentguard.tools.gateway import EnforcementMode
 
 ToolsFactory = Callable[[], dict[str, Callable[..., Any]]]
@@ -55,6 +56,22 @@ class AgentTarget:
     forbidden_patterns: tuple[str, ...] = ()
     # ``module:DICT`` the tools came from (ad-hoc targets only); recorded so replay can rebuild them.
     tools_path: str | None = None
+    # What each tool *is* (effect, permissions, idempotency). Optional; when present the same
+    # declaration drives permission enforcement, dry-run, idempotency checks and the
+    # destructive/verification tool sets below.
+    capabilities: CapabilityRegistry | None = None
+    # Grants held by default; an eval case (``permissions``) or ``--grant`` can override them.
+    permissions: frozenset[str] = frozenset()
+
+    @property
+    def all_destructive_tools(self) -> frozenset[str]:
+        extra = self.capabilities.destructive_tools() if self.capabilities else frozenset()
+        return self.destructive_tools | extra
+
+    @property
+    def all_verification_tools(self) -> frozenset[str]:
+        extra = self.capabilities.verification_tools() if self.capabilities else frozenset()
+        return self.verification_tools | extra
 
 
 _REGISTRY: dict[str, AgentTarget] = {}

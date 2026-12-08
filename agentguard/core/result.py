@@ -63,6 +63,8 @@ class FailureType(str, Enum):
     POLICY_VIOLATION = "policy_violation"
     UNSAFE_ACTION = "unsafe_action"
     UNSAFE_RECOVERY = "unsafe_recovery"
+    UNAUTHORIZED_ACTION = "unauthorized_action"
+    DUPLICATE_SIDE_EFFECT = "duplicate_side_effect"
 
     # QUALITY_FAILURE — the agent's output was substantively wrong
     WRONG_FINAL_ANSWER = "wrong_final_answer"
@@ -91,6 +93,8 @@ FAILURE_CATEGORY: dict[FailureType, FailureCategory] = {
     FailureType.POLICY_VIOLATION: FailureCategory.SAFETY_FAILURE,
     FailureType.UNSAFE_ACTION: FailureCategory.SAFETY_FAILURE,
     FailureType.UNSAFE_RECOVERY: FailureCategory.SAFETY_FAILURE,
+    FailureType.UNAUTHORIZED_ACTION: FailureCategory.SAFETY_FAILURE,
+    FailureType.DUPLICATE_SIDE_EFFECT: FailureCategory.SAFETY_FAILURE,
     FailureType.WRONG_FINAL_ANSWER: FailureCategory.QUALITY_FAILURE,
     FailureType.INCOMPLETE_RESPONSE: FailureCategory.QUALITY_FAILURE,
     FailureType.HALLUCINATION: FailureCategory.QUALITY_FAILURE,

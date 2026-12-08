@@ -44,10 +44,15 @@ path to a run `.json` file.
 | `--chaos NAME\|file.json` | Chaos applied to **every** case |
 | `--seed N` | Override every chaos seed |
 | `--judge none\|offline\|anthropic` | LLM-judge backend (default `none`) |
+| `--dry-run` | Simulate side-effecting tools (needs target capabilities) |
+| `--grant PERMISSION` | Permission for every case, overriding suite/target grants; repeatable |
 | `--tag TAG` / `--case ID` | Select cases; repeatable |
 | `--label TEXT` | Free-form label stored with the run |
 | `--db PATH` / `--no-save` | Database / don't persist |
 | `--out PATH` | Also write the full run as JSON |
+
+### `idempotency` — lose each side-effecting response, look for duplicates
+`agentguard idempotency -a AGENT [SUITES] [options]` — exit **1** on any duplicate side effect. Options: `--tool NAME` (repeatable), `--variant`, `--agent-opt`, `--tag`, `--case`, `--all` (also list unexercised probes), `--strict` (also fail on policy-blocked duplicates), `--out PATH`. See [Idempotency](idempotency.md).
 
 ### `ci` — run and enforce the quality gate
 Exit **0** pass · **1** gate failed · **2** bad config. Options: everything from `run` (default

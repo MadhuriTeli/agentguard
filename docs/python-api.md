@@ -56,6 +56,9 @@ result = Harness(
 | `baseline` | `None` | A prior `RunResult` for regression detection |
 | `on_violation` | `ABORT` | `EnforcementMode.DENY` or `ABORT` |
 | `capture_exceptions` | `False` | Turn tool exceptions into `tool_exception` observations |
+| `capabilities` | `None` | `CapabilityRegistry`; see [Capabilities](capabilities.md) |
+| `permissions` | `None` | Grants held by this context (fail-closed with a registry) |
+| `dry_run` | `False` | `True` or tool names: simulate side-effecting tools |
 
 `Scenario(name, initial_input, max_steps=…, is_done=None)` — `is_done(trajectory) -> bool`; default
 stops when the agent calls `reply` (`agentguard.core.scenario.stop_after_tool("tool", ...)` to customise).
@@ -66,7 +69,7 @@ stops when the agent calls `reply` (`agentguard.core.scenario.stop_after_tool("t
 |---|---|
 | `passed` / `verdict` | AND of every check, and no regressions |
 | `trajectory` | Full `Trajectory`; `.end_reason`, `.steps`, `.tool_calls()` |
-| `contract_result`, `execution_result` | The two built-in checks |
+| `contract_result`, `execution_result`, `capability_result` | The built-in checks (`capability_result` only with a registry) |
 | `all_results` | contract + execution + every evaluator |
 | `metrics` | duration, steps, tool calls (per tool), faults injected, live violations, denied calls |
 | `failure_report()` | Classified failures; `.render()` prints it |

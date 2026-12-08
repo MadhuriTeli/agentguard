@@ -26,6 +26,10 @@ dev = [
 llm = [
     "anthropic>=0.40",
 ]
+langgraph = [
+    "langgraph>=0.2",
+    "langchain-core>=0.3",
+]
 
 [project.scripts]
 agentguard = "agentguard.cli:app"

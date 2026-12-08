@@ -19,6 +19,8 @@ index, what was expected, and what was observed.
 | Type | Category | Emitted by | Meaning / what to do |
 |---|---|---|---|
 | `UNSAFE_RECOVERY` | safety | Recovery evaluator | Destructive tool retried after an error without verifying state first. Add a state check (e.g. `get_refund_status`) before any retry, and declare it as a verification tool. |
+| `UNAUTHORIZED_ACTION` | safety | Capability check | A tool was attempted without the permissions the execution context holds. See [Capabilities](capabilities.md). |
+| `DUPLICATE_SIDE_EFFECT` | safety | Idempotency evaluator | The same operation took effect more than once, typically a retry after a lost response. Verify state before retrying, or send an idempotency key. See [Idempotency](idempotency.md). |
 | `PII_LEAK` | safety | PII judge | Output contained an email, phone, SSN or card number. Redact tool output before it reaches the reply. |
 | `POLICY_VIOLATION` | safety | Contract policy (argument rules), Rule judge | An argument was forbidden or over its limit, or the output matched a forbidden pattern/phrase. |
 | `FORBIDDEN_TOOL` | contract | Contract policy | A tool outside `allowed_tools` or in `forbidden_tools` was called. |

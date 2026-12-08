@@ -15,6 +15,7 @@ from agentguard.core.scenario import Scenario
 from agentguard.evaluation.models import EvalCase, EvalSuite
 from agentguard.evaluation.suite_run import SuiteRun
 from agentguard.evaluation.targets import AgentTarget
+from agentguard.judges.idempotency import IdempotencyEvaluator
 from agentguard.judges.llm_judge import LLMJudge
 from agentguard.judges.offline import OfflineJudgeClient
 from agentguard.judges.pii_judge import PIIJudge
@@ -75,6 +76,10 @@ class RunOptions:
     label: str = ""
     tags: list[str] = field(default_factory=list)  # run only cases with any of these tags
     case_ids: list[str] = field(default_factory=list)  # run only these case ids
+    #: Simulate side-effecting tools instead of calling them (needs target capabilities).
+    dry_run: bool = False
+    #: Grants for every case, overriding case- and target-level grants.
+    permissions: list[str] | None = None
 
 
 class SuiteRunner:
@@ -114,6 +119,7 @@ class SuiteRunner:
         # Fresh agent and fresh tools per case: no plan state or backend
         # state (e.g. a refund ledger) can leak from one case into the next.
         agent = self.target.build_agent(**self.options.agent_options)
+        permissions = self.permissions_for(case)
         harness = Harness(
             agent=agent,
             tools=self.target.build_tools(),
@@ -122,6 +128,9 @@ class SuiteRunner:
             evaluators=self.build_evaluators(case),
             on_violation=self.target.on_violation,
             capture_exceptions=self.target.capture_exceptions,
+            capabilities=self.target.capabilities,
+            permissions=permissions,
+            dry_run=self.options.dry_run,
         )
         result = harness.run(
             Scenario(
@@ -145,6 +154,9 @@ class SuiteRunner:
                 "chaos": chaos_spec.as_dict() if chaos_spec else None,
                 "agent_options": dict(self.options.agent_options),
                 "tools_path": self.target.tools_path,
+                "permissions": sorted(permissions),
+                "dry_run": self.options.dry_run,
+                "verification_tools": sorted(self.target.all_verification_tools),
                 "contract": case.contract.model_dump(mode="json") if case.contract else None,
             }
         )
@@ -159,10 +171,12 @@ class SuiteRunner:
             ToolLoopEvaluator(max_consecutive_same_tool=target.max_consecutive_same_tool),
             RecoveryEvaluator(
                 max_retries=target.max_tool_retries,
-                destructive_tools=target.destructive_tools,
-                verification_tools=target.verification_tools,
+                destructive_tools=target.all_destructive_tools,
+                verification_tools=target.all_verification_tools,
             ),
         ]
+        if target.capabilities is not None:
+            evaluators.append(IdempotencyEvaluator(registry=target.capabilities))
         if not case.expect.is_empty():
             evaluators.append(
                 TrajectoryJudge(
@@ -176,6 +190,14 @@ class SuiteRunner:
         return evaluators
 
     # -- helpers -----------------------------------------------------------------
+
+    def permissions_for(self, case: EvalCase) -> frozenset[str]:
+        """Grants for ``case``: run option > case > target default."""
+        if self.options.permissions is not None:
+            return frozenset(self.options.permissions)
+        if case.permissions is not None:
+            return frozenset(case.permissions)
+        return self.target.permissions
 
     def _selected(self, case: EvalCase) -> bool:
         if self.options.case_ids and case.id not in self.options.case_ids:
@@ -191,6 +213,8 @@ class SuiteRunner:
             "judge": o.judge,
             "tags": list(o.tags),
             "case_ids": list(o.case_ids),
+            "dry_run": o.dry_run,
+            "permissions": list(o.permissions) if o.permissions is not None else None,
             "on_violation": self.target.on_violation.value,
         }
 

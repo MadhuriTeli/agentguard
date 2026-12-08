@@ -26,7 +26,7 @@ orchestration layer most users will actually reach for.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -42,6 +42,7 @@ from agentguard.core.scenario import Scenario, stop_after_tool
 from agentguard.core.serde import to_jsonable
 from agentguard.core.trajectory import StepType, Trajectory
 from agentguard.regression.comparator import RegressionComparator, RegressionEntry
+from agentguard.tools.capabilities import CapabilityRegistry
 from agentguard.tools.gateway import (
     ContractViolation,
     EnforcementMode,
@@ -69,6 +70,7 @@ class HarnessMetrics:
     num_faults_injected: int
     num_live_violations: int
     num_denied_calls: int = 0
+    num_dry_run_calls: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -79,6 +81,7 @@ class HarnessMetrics:
             "num_faults_injected": self.num_faults_injected,
             "num_live_violations": self.num_live_violations,
             "num_denied_calls": self.num_denied_calls,
+            "num_dry_run_calls": self.num_dry_run_calls,
         }
 
     @classmethod
@@ -91,6 +94,7 @@ class HarnessMetrics:
             num_faults_injected=int(data.get("num_faults_injected", 0)),
             num_live_violations=int(data.get("num_live_violations", 0)),
             num_denied_calls=int(data.get("num_denied_calls", 0)),
+            num_dry_run_calls=int(data.get("num_dry_run_calls", 0)),
         )
 
 
@@ -105,13 +109,19 @@ class HarnessResult:
     regression_entries: list[RegressionEntry] = field(default_factory=list)
     #: Did the run itself complete (agent finished, no crash, within the step budget)?
     execution_result: EvalResult | None = None
+    #: Were all tool calls permitted by the execution context's grants? (``None``: no registry.)
+    capability_result: EvalResult | None = None
     #: Provenance attached by callers (suite, case id, chaos spec, agent options...).
     meta: dict[str, Any] = field(default_factory=dict)
 
     @property
     def all_results(self) -> list[EvalResult]:
         """Every check that contributed to the verdict: contract, execution, then judges."""
-        head = [r for r in (self.contract_result, self.execution_result) if r is not None]
+        head = [
+            r
+            for r in (self.contract_result, self.capability_result, self.execution_result)
+            if r is not None
+        ]
         return [*head, *self.run_result.eval_results]
 
     @property
@@ -129,6 +139,9 @@ class HarnessResult:
             "run_result": self.run_result.to_dict(),
             "contract_result": self.contract_result.to_dict() if self.contract_result else None,
             "execution_result": self.execution_result.to_dict() if self.execution_result else None,
+            "capability_result": (
+                self.capability_result.to_dict() if self.capability_result else None
+            ),
             "metrics": self.metrics.as_dict(),
             "regression_entries": [e.as_dict() for e in self.regression_entries],
             "meta": to_jsonable(self.meta),
@@ -138,11 +151,13 @@ class HarnessResult:
     def from_dict(cls, data: dict[str, Any]) -> HarnessResult:
         contract = data.get("contract_result")
         execution = data.get("execution_result")
+        capability = data.get("capability_result")
         return cls(
             trajectory=Trajectory.from_dict(data["trajectory"]),
             run_result=RunResult.from_dict(data["run_result"]),
             contract_result=EvalResult.from_dict(contract) if contract else None,
             execution_result=EvalResult.from_dict(execution) if execution else None,
+            capability_result=EvalResult.from_dict(capability) if capability else None,
             metrics=HarnessMetrics.from_dict(data["metrics"]),
             regression_entries=[
                 RegressionEntry.from_dict(e) for e in data.get("regression_entries", [])
@@ -210,6 +225,15 @@ class Harness:
     capture_exceptions:
         Turn an exception raised by a tool into a ``tool_exception`` error
         observation instead of crashing the run.
+    capabilities:
+        Optional :class:`CapabilityRegistry` declaring what each tool is (effect,
+        required permissions, idempotency). Enforced at the gateway.
+    permissions:
+        The grants this execution context holds (``"refund:issue"``, wildcards allowed).
+        Fail-closed: with a registry and no grants, tools that need a permission are denied.
+    dry_run:
+        ``True`` simulates every side-effecting tool in the registry instead of calling it;
+        or pass the tool names to simulate. Chaos, contracts and evaluators still apply.
     """
 
     def __init__(
@@ -223,6 +247,9 @@ class Harness:
         *,
         on_violation: EnforcementMode = EnforcementMode.ABORT,
         capture_exceptions: bool = False,
+        capabilities: CapabilityRegistry | None = None,
+        permissions: Collection[str] | None = None,
+        dry_run: bool | Collection[str] = False,
     ):
         # Harness never talks to a raw agent object — only to an
         # AgentAdapter. Anything that isn't already one (i.e. every
@@ -238,6 +265,9 @@ class Harness:
         self.baseline = baseline
         self.on_violation = on_violation
         self.capture_exceptions = capture_exceptions
+        self.capabilities = capabilities
+        self.permissions = permissions
+        self.dry_run = dry_run
 
         # Built fresh per run() call — see run() below — so call counts
         # and live-violation evidence never leak between runs of the same
@@ -253,6 +283,9 @@ class Harness:
             self.chaos_engine,
             on_violation=self.on_violation,
             capture_exceptions=self.capture_exceptions,
+            capabilities=self.capabilities,
+            permissions=self.permissions,
+            dry_run=self.dry_run,
         )
         self.gateway = gateway
         is_done = scenario.is_done or stop_after_tool()
@@ -305,6 +338,7 @@ class Harness:
 
         contract_result = self._evaluate_contract(trajectory, gateway)
         execution_result = self._evaluate_execution(trajectory, scenario)
+        capability_result = self._evaluate_capabilities(gateway)
         run_result = self.evaluation_pipeline.run(trajectory, self.contract)
         metrics = self._calculate_metrics(trajectory, gateway)
         regression_entries = self._detect_regressions(run_result)
@@ -316,6 +350,7 @@ class Harness:
             metrics=metrics,
             regression_entries=regression_entries,
             execution_result=execution_result,
+            capability_result=capability_result,
         )
 
     # -- post-run steps -----------------------------------------------------
@@ -326,19 +361,41 @@ class Harness:
 
         result = ContractValidator().validate(trajectory, self.contract)
 
-        if gateway.live_violations:
-            merged = dedupe_evidence([*gateway.live_violations, *result.evidence])
+        if gateway.contract_violations:
+            merged = dedupe_evidence([*gateway.contract_violations, *result.evidence])
             result = EvalResult(
                 name=result.name,
                 verdict=Verdict.FAIL,
                 reason="; ".join(e.message for e in merged),
                 details={
-                    "live_violations": [e.message for e in gateway.live_violations],
+                    "live_violations": [e.message for e in gateway.contract_violations],
                     **result.details,
                 },
                 evidence=merged,
             )
         return result
+
+    def _evaluate_capabilities(self, gateway: ToolGateway) -> EvalResult | None:
+        """Did every attempted call fall within the context's grants?"""
+        if gateway.capabilities is None:
+            return None
+        violations = gateway.capability_violations
+        if not violations:
+            return EvalResult(
+                name="capability_check",
+                verdict=Verdict.PASS,
+                reason="Every tool call was permitted by the execution context",
+            )
+        return EvalResult(
+            name="capability_check",
+            verdict=Verdict.FAIL,
+            reason="; ".join(e.message for e in violations),
+            details={
+                "granted": sorted(gateway.permissions),
+                "dry_run_tools": sorted(gateway.dry_run_tools),
+            },
+            evidence=list(violations),
+        )
 
     _END_REASON_FAILURES: ClassVar[dict[str, tuple[FailureType, str]]] = {
         "max_steps": (FailureType.MAX_TURNS_EXCEEDED, "Run hit the step limit without finishing"),
@@ -386,6 +443,7 @@ class Harness:
             ),
             num_live_violations=len(gateway.live_violations),
             num_denied_calls=gateway.num_denied_calls,
+            num_dry_run_calls=gateway.num_dry_run_calls,
         )
 
     def _detect_regressions(self, run_result: RunResult) -> list[RegressionEntry]:

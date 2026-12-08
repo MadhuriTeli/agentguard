@@ -22,19 +22,15 @@ Two independent, deterministic checks:
    a destructive action creates real duplicate-side-effect risk (the
    classic double-charge bug) on the very first retry, regardless of
    whether a later attempt eventually "succeeds." This is a cheap,
-   valuable signal on its own — a full defense requires idempotency
-   testing (deliberately out of scope here; that's a separate, larger
-   piece of infrastructure: actually verifying whether a retried
-   operation creates a duplicate side effect, not just flagging that a
-   retry of something destructive happened).
+   valuable signal on its own; the companion IdempotencyEvaluator checks
+   whether a retried operation really did create a duplicate side effect.
 
-Note on destructive_tools: this does NOT require a capability/permission
-model on ToolGateway. The caller passes the set of tool names it
-considers destructive directly to this evaluator. Wiring a shared
-capability registry through ToolGateway (so contracts, dry-run, and this
-evaluator all agree on which tools are destructive from one source of
-truth) is real future work, but this evaluator stays useful and
-self-contained without it existing yet.
+Note on destructive_tools: pass the set of tool names directly, or build the
+evaluator from a :class:`~agentguard.tools.capabilities.CapabilityRegistry`
+(:meth:`RecoveryEvaluator.from_registry`) so the gateway's permission checks, dry-run,
+the idempotency check and this evaluator all agree on which tools are destructive from
+one source of truth. For the *outcome* (was the effect really applied twice?) see
+:class:`~agentguard.judges.idempotency.IdempotencyEvaluator`.
 """
 
 from __future__ import annotations
@@ -47,6 +43,7 @@ from agentguard.core.evaluator import Evaluator
 from agentguard.core.observations import is_failed_observation
 from agentguard.core.result import EvalResult, Evidence, FailureType, Verdict
 from agentguard.core.trajectory import StepType, Trajectory
+from agentguard.tools.capabilities import CapabilityRegistry
 
 
 def _tool_name(action: Any) -> str:
@@ -72,6 +69,15 @@ class RecoveryEvaluator(Evaluator):
     #: Side-effect-free state checks (e.g. ``get_refund_status``). Retrying a destructive
     #: tool *after* one of these ran is safe: the agent confirmed the effect didn't happen.
     verification_tools: frozenset[str] = field(default_factory=frozenset)
+
+    @classmethod
+    def from_registry(cls, registry: CapabilityRegistry, **kwargs: Any) -> RecoveryEvaluator:
+        """Take the destructive and verification tool sets from a capability registry."""
+        return cls(
+            destructive_tools=registry.destructive_tools(),
+            verification_tools=registry.verification_tools(),
+            **kwargs,
+        )
 
     def evaluate(self, trajectory: Trajectory, contract: Contract | None = None) -> EvalResult:
         records = self._extract_tool_call_records(trajectory)

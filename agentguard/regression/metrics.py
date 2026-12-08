@@ -31,6 +31,8 @@ def _all_failure_types(run: HarnessResult) -> list[FailureType]:
     types: list[FailureType] = []
     if run.contract_result is not None:
         types.extend(run.contract_result.failure_types)
+    if run.capability_result is not None:
+        types.extend(run.capability_result.failure_types)
     for eval_result in run.run_result.eval_results:
         types.extend(eval_result.failure_types)
     return types

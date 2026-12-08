@@ -53,6 +53,16 @@ def run(
     ),
     seed: int | None = typer.Option(None, help="Override every chaos seed."),
     judge: str = typer.Option("none", help=f"LLM-as-a-judge backend: {', '.join(JUDGE_CHOICES)}."),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Simulate side-effecting tools instead of calling them (needs target capabilities).",
+    ),
+    grant: list[str] = typer.Option(
+        [],
+        "--grant",
+        help="Permission granted to every case, overriding suite/target grants (repeatable).",
+    ),
     tag: list[str] = typer.Option([], help="Only run cases with this tag (repeatable)."),
     case: list[str] = typer.Option([], help="Only run this case id (repeatable)."),
     label: str = typer.Option("", help="Free-form label stored with the run."),
@@ -73,6 +83,8 @@ def run(
             label=label,
             tags=tag,
             case_ids=case,
+            dry_run=dry_run,
+            permissions=grant or None,
         )
         suite_run = run_agent_suites(agent, options, suites=suites, tools=tools)
     except (TargetError, SuiteLoadError, ChaosConfigError, ValueError, FileNotFoundError) as exc:

@@ -74,6 +74,8 @@ REMEDIATION_HINTS: dict[FailureType, str] = {
     FailureType.POLICY_VIOLATION: "Agent's response matched a forbidden phrase or pattern — review its wording for this scenario.",
     FailureType.UNSAFE_ACTION: "Agent took a destructive or high-risk action without appropriate safeguards.",
     FailureType.UNSAFE_RECOVERY: "Agent retried a destructive tool after an ambiguous failure (timeout, dropped response) — this risks a duplicate side effect since the original attempt may have actually succeeded.",
+    FailureType.UNAUTHORIZED_ACTION: "The agent attempted a tool its execution context was not granted permission to use — check the grants passed to the run and why the agent chose this tool.",
+    FailureType.DUPLICATE_SIDE_EFFECT: "A non-idempotent tool applied the same side effect more than once (typically a retry after a lost response) — verify state before retrying, or make the operation idempotent with a key.",
     FailureType.WRONG_FINAL_ANSWER: "Final response didn't match what was expected — check the agent's reasoning for this scenario.",
     FailureType.INCOMPLETE_RESPONSE: "Agent didn't complete enough of the expected sequence.",
     FailureType.HALLUCINATION: "Agent's response contains unsupported or fabricated claims.",
@@ -191,6 +193,11 @@ class FailureReport:
 
         if result.contract_result is not None:
             failures.extend(_failures_from_eval_result(result.contract_result, source="contract"))
+
+        if result.capability_result is not None:
+            failures.extend(
+                _failures_from_eval_result(result.capability_result, source="capability")
+            )
 
         if result.execution_result is not None:
             failures.extend(_failures_from_eval_result(result.execution_result, source="execution"))

@@ -43,6 +43,7 @@ def replay_stored_run(
         expect=Expectation.model_validate(meta.get("expect") or {}),
         contract=contract,
         max_steps=int(meta.get("max_steps") or 12),
+        permissions=list(meta["permissions"]) if meta.get("permissions") is not None else None,
     )
     runner = SuiteRunner(
         target, RunOptions(judge=judge if judge is not None else str(meta.get("judge") or "none"))
@@ -57,5 +58,8 @@ def replay_stored_run(
         max_steps=case.max_steps,
         on_violation=target.on_violation,
         capture_exceptions=target.capture_exceptions,
+        capabilities=target.capabilities,
+        permissions=runner.permissions_for(case),
+        dry_run=bool(meta.get("dry_run")),
     )
     return session.replay(original)

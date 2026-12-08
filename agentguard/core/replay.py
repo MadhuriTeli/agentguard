@@ -20,7 +20,7 @@ Two alignment strategies decide which tool call receives which recorded fault:
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -30,6 +30,7 @@ from agentguard.core.evaluator import Evaluator
 from agentguard.core.harness import Harness, HarnessResult
 from agentguard.core.scenario import DoneCondition, Scenario
 from agentguard.core.trajectory import StepType, Trajectory
+from agentguard.tools.capabilities import CapabilityRegistry
 from agentguard.tools.gateway import EnforcementMode
 
 Alignment = Literal["tool", "execution"]
@@ -211,7 +212,13 @@ class ReplaySession:
         max_steps: int | None = None,
         on_violation: EnforcementMode = EnforcementMode.ABORT,
         capture_exceptions: bool = False,
+        capabilities: CapabilityRegistry | None = None,
+        permissions: Collection[str] | None = None,
+        dry_run: bool | Collection[str] = False,
     ) -> None:
+        self.capabilities = capabilities
+        self.permissions = permissions
+        self.dry_run = dry_run
         self.agent = agent
         self.tools = tools
         self.contract = contract
@@ -233,6 +240,9 @@ class ReplaySession:
             evaluators=self.evaluators,
             on_violation=self.on_violation,
             capture_exceptions=self.capture_exceptions,
+            capabilities=self.capabilities,
+            permissions=self.permissions,
+            dry_run=self.dry_run,
         )
         max_steps = self.max_steps or max(len(original.tool_calls()), 1) + 5
         replayed_run = harness.run(

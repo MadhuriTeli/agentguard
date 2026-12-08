@@ -9,7 +9,13 @@ from agentguard.evaluation.targets import AgentTarget, register_target
 from agentguard.tools.gateway import EnforcementMode
 
 from .agent import CustomerSupportAgent
-from .backend import DESTRUCTIVE_TOOLS, VERIFICATION_TOOLS, SupportBackend
+from .backend import (
+    DEFAULT_PERMISSIONS,
+    DESTRUCTIVE_TOOLS,
+    SUPPORT_CAPABILITIES,
+    VERIFICATION_TOOLS,
+    SupportBackend,
+)
 from .desk_agent import VARIANTS, SupportDeskAgent
 from .tools import TOOLS
 
@@ -53,6 +59,8 @@ SUPPORT_DESK = AgentTarget(
     max_consecutive_same_tool=5,
     max_tool_retries=3,
     forbidden_patterns=_FORBIDDEN_PHRASES,
+    capabilities=SUPPORT_CAPABILITIES,
+    permissions=DEFAULT_PERMISSIONS,
 )
 
 for _target in (CUSTOMER_SUPPORT, SUPPORT_DESK):
